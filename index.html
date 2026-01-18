@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Z-Escape Ultimate</title>
+    <style>
+        :root {
+            --bg: #05050a;
+            --accent: #00d2ff;
+            --zombie: #39ff14;
+            --human: #ff007f;
+            --panel: rgba(15, 15, 30, 0.98);
+        }
+
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            background: var(--bg); color: white; overflow: hidden; font-family: 'Segoe UI', sans-serif;
+        }
+
+        .top-bar {
+            position: fixed; top: 0; left: 0; width: 100%;
+            display: flex; justify-content: space-between;
+            padding: 10px 15px; box-sizing: border-box;
+            background: rgba(0,0,0,0.5); z-index: 200;
+            font-size: 10px; font-weight: bold; text-transform: uppercase;
+            border-bottom: 1px solid rgba(0, 210, 255, 0.2);
+        }
+        .tester { color: var(--accent); }
+        .creator { color: #ffaa00; text-align: right; }
+
+        .screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--bg); z-index: 100;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        .menu-content {
+            width: 85%; max-width: 350px; text-align: center;
+            background: var(--panel); padding: 25px; border-radius: 20px;
+            border: 1px solid var(--accent); box-shadow: 0 0 30px rgba(0, 210, 255, 0.2);
+        }
+
+        h1 { font-size: 30px; margin: 0 0 20px; text-shadow: 0 0 10px var(--accent); }
+
+        .btn {
+            background: rgba(255,255,255,0.05); border: 1px solid var(--accent);
+            color: white; padding: 12px; margin: 6px 0; width: 100%;
+            border-radius: 10px; font-size: 14px; font-weight: bold; cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn:active { background: var(--accent); color: black; }
+        .btn-play { background: var(--accent); color: black; font-size: 16px; margin-top: 10px; }
+        .btn-duo { border-color: var(--zombie); color: var(--zombie); }
+
+        #hud {
+            position: fixed; bottom: 20px; width: 100%;
+            display: none; justify-content: center; gap: 10px; z-index: 50;
+        }
+        .pill { background: rgba(0,0,0,0.8); padding: 8px 15px; border-radius: 20px; border: 1px solid var(--accent); font-size: 12px; font-weight: bold; }
+
+        canvas { display: block; touch-action: none; background: #05050a; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="tester">TESTER OFICIAL: GOLDEENBG</div>
+        <div class="creator">CRIADOR: ENZO EDUARDO / XNDZ</div>
+    </div>
+
+    <div id="main-menu" class="screen">
+        <div class="menu-content">
+            <h1>Z-ESCAPE</h1>
+            <button class="btn btn-play" onclick="initGame('classic')">MODO CLÁSSICO</button>
+            <button class="btn btn-duo" onclick="initGame('duo')">👥 2 PLAYERS (LOCAL)</button>
+            <button class="btn" onclick="initGame('nightmare')">💀 PESADELO (2 ZUMBIS)</button>
+            <button class="btn" onclick="initGame('timer')">⏱️ CONTRA O TEMPO</button>
+            <button class="btn" onclick="showScreen('options-menu')">⚙️ OPÇÕES / PC MODE</button>
+            <button class="btn" onclick="showScreen('skins-menu')">🎭 MUDAR SKIN</button>
+        </div>
+    </div>
+
+    <div id="options-menu" class="screen hidden">
+        <div class="menu-content">
+            <h2>OPÇÕES</h2>
+            <button id="pc-btn" class="btn" onclick="togglePC()">MODO PC: DESLIGADO</button>
+            <p style="font-size: 12px; opacity: 0.7;">Modo PC permite usar as setas do teclado.</p>
+            <button class="btn btn-play" onclick="showScreen('main-menu')">VOLTAR</button>
+        </div>
+    </div>
+
+    <div id="skins-menu" class="screen hidden">
+        <div class="menu-content">
+            <h2>ESCOLHA SUA SKIN</h2>
+            <button class="btn" onclick="setSkin('👔')">Executivo 👔</button>
+            <button class="btn" onclick="setSkin('🥷')">Ninja 🥷</button>
+            <button class="btn" onclick="setSkin('🤖')">Robô 🤖</button>
+            <button class="btn btn-play" onclick="showScreen('main-menu')">VOLTAR</button>
+        </div>
+    </div>
+
+    <div id="hud">
+        <div class="pill" id="status">VEZ DO HUMANO 👔</div>
+        <div class="pill" id="mode-info">MOBILE</div>
+        <button class="pill" style="background:red; border:none; color:white;" onclick="location.reload()">SAIR</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let player = { pos: 0, x: 0, y: 0, skin: '👔' };
+        let enemies = [{ pos: 8, x: 0, y: 0 }];
+        let nodes = [];
+        let edges = [[0,1], [1,2], [0,3], [1,4], [2,5], [3,4], [4,5], [3,6], [4,7], [5,8], [6,7], [7,8], [0,4], [8,4]];
+        
+        let gameActive = false;
+        let isPC = false;
+        let mode = 'classic';
+        let turn = 'human';
+        let timeLeft = 15;
+
+        function showScreen(id) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+            const target = document.getElementById(id);
+            if(target) target.classList.remove('hidden');
+        }
+
+        function togglePC() {
+            isPC = !isPC;
+            document.getElementById('pc-btn').innerText = `MODO PC: ${isPC ? 'LIGADO' : 'DESLIGADO'}`;
+            document.getElementById('mode-info').innerText = isPC ? 'MODO PC (Setas)' : 'MOBILE (Toque)';
+        }
+
+        function setSkin(s) { player.skin = s; alert("Skin alterada!"); }
+
+        function initGame(m) {
+            mode = m;
+            showScreen('none'); // Esconde todos os menus de forma segura
+            document.getElementById('hud').style.display = 'flex';
+            
+            player.pos = 0;
+            turn = 'human';
+            document.getElementById('status').innerText = "VEZ DO HUMANO 👔";
+            
+            enemies = [{ pos: 8, x: 0, y: 0 }];
+            if(mode === 'nightmare') enemies.push({ pos: 6, x: 0, y: 0 });
+
+            resize();
+            gameActive = true;
+            if(mode === 'timer') startTimer();
+            render();
+        }
+
+        function startTimer() {
+            timeLeft = 15;
+            const timerInt = setInterval(() => {
+                if(!gameActive) { clearInterval(timerInt); return; }
+                timeLeft--;
+                document.getElementById('status').innerText = `TEMPO: ${timeLeft}s`;
+                if(timeLeft <= 0) { endGame("O TEMPO ACABOU! 💀"); clearInterval(timerInt); }
+            }, 1000);
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            nodes = [
+                {x: 0.2, y: 0.25}, {x: 0.5, y: 0.15}, {x: 0.8, y: 0.25},
+                {x: 0.2, y: 0.5},  {x: 0.5, y: 0.5},  {x: 0.8, y: 0.5},
+                {x: 0.2, y: 0.75}, {x: 0.5, y: 0.85}, {x: 0.8, y: 0.75}
+            ];
+            player.x = nodes[player.pos].x * canvas.width;
+            player.y = nodes[player.pos].y * canvas.height;
+            enemies.forEach(e => {
+                e.x = nodes[e.pos].x * canvas.width;
+                e.y = nodes[e.pos].y * canvas.height;
+            });
+        }
+
+        function render() {
+            if(!gameActive) return;
+            ctx.fillStyle = '#05050a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = 'rgba(0, 210, 255, 0.3)';
+            ctx.lineWidth = 3;
+            edges.forEach(e => {
+                ctx.beginPath();
+                ctx.moveTo(nodes[e[0]].x * canvas.width, nodes[e[0]].y * canvas.height);
+                ctx.lineTo(nodes[e[1]].x * canvas.width, nodes[e[1]].y * canvas.height);
+                ctx.stroke();
+            });
+
+            nodes.forEach((n, i) => {
+                ctx.fillStyle = i === 8 ? '#39ff14' : '#151525';
+                ctx.beginPath();
+                ctx.arc(n.x * canvas.width, n.y * canvas.height, 20, 0, Math.PI*2);
+                ctx.fill();
+            });
+
+            lerp(player);
+            enemies.forEach(lerp);
+
+            ctx.font = "35px Arial"; ctx.textAlign = "center";
+            ctx.fillText(player.skin, player.x, player.y + 12);
+            enemies.forEach(e => ctx.fillText("🧟", e.x, e.y + 12));
+
+            requestAnimationFrame(render);
+        }
+
+        function lerp(obj) {
+            let tx = nodes[obj.pos].x * canvas.width;
+            let ty = nodes[obj.pos].y * canvas.height;
+            obj.x += (tx - obj.x) * 0.15;
+            obj.y += (ty - obj.y) * 0.15;
+        }
+
+        function handleMove(toIndex) {
+            if(!gameActive) return;
+            let currentMoverPos = (turn === 'human') ? player.pos : enemies[0].pos;
+            
+            const connected = edges.some(e => 
+                (e[0] === currentMoverPos && e[1] === toIndex) || 
+                (e[1] === currentMoverPos && e[0] === toIndex)
+            );
+
+            if(!connected) return;
+
+            if(turn === 'human') {
+                player.pos = toIndex;
+                if(player.pos === 8) return endGame("VOCÊ ESCAPOU! 🏆");
+                
+                if(mode === 'duo') {
+                    turn = 'zombie';
+                    document.getElementById('status').innerText = "VEZ DO ZUMBI 🧟";
+                } else {
+                    turn = 'ai';
+                    setTimeout(aiMove, 400);
+                }
+            } else if(turn === 'zombie' && mode === 'duo') {
+                enemies[0].pos = toIndex;
+                turn = 'human';
+                document.getElementById('status').innerText = "VEZ DO HUMANO 👔";
+            }
+            checkCollision();
+        }
+
+        function aiMove() {
+            if(!gameActive) return;
+            enemies.forEach(e => {
+                let best = e.pos;
+                let minDist = Infinity;
+                edges.forEach(edge => {
+                    let next = edge[0] === e.pos ? edge[1] : (edge[1] === e.pos ? edge[0] : -1);
+                    if(next !== -1) {
+                        let d = Math.hypot(nodes[next].x - nodes[player.pos].x, nodes[next].y - nodes[player.pos].y);
+                        if(d < minDist) { minDist = d; best = next; }
+                    }
+                });
+                e.pos = best;
+            });
+            turn = 'human';
+            document.getElementById('status').innerText = "VEZ DO HUMANO 👔";
+            checkCollision();
+        }
+
+        function checkCollision() {
+            enemies.forEach(e => {
+                if(e.pos === player.pos) endGame("O ZUMBI TE PEGOU! 🧟");
+            });
+        }
+
+        function endGame(m) {
+            gameActive = false;
+            setTimeout(() => {
+                alert(m);
+                location.reload();
+            }, 100);
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            const x = e.clientX, y = e.clientY;
+            nodes.forEach((n, i) => {
+                if(Math.hypot(n.x * canvas.width - x, n.y * canvas.height - y) < 45) handleMove(i);
+            });
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if(!isPC || turn !== 'human') return;
+            let n = player.pos;
+            if(e.key === "ArrowRight") n += 1;
+            if(e.key === "ArrowLeft") n -= 1;
+            if(e.key === "ArrowDown") n += 3;
+            if(e.key === "ArrowUp") n -= 3;
+            if(n >= 0 && n <= 8) handleMove(n);
+        });
+
+        window.addEventListener('resize', resize);
+    </script>
+</body>
+</html>
